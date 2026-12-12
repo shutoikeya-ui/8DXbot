@@ -105,8 +105,13 @@ def create_mmr_graph(player):
 
 @bot.event
 async def setup_hook():
-    await bot.tree.sync()
-    print("スラッシュコマンド同期完了")
+    synced = await bot.tree.sync()
+
+    print("同期完了！")
+    print("登録コマンド：")
+
+    for command in synced:
+        print(f"/{command.name}")
 
 
 @bot.event
