@@ -6,7 +6,9 @@ import logging
 import aiohttp
 import discord
 import matplotlib
+
 matplotlib.use("Agg")
+
 import matplotlib.pyplot as plt
 
 from discord.ext import commands
@@ -14,7 +16,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# =========================
 # 設定
+# =========================
+
 LOUNGE_URL = "https://lounge.mkcentral.com"
 CURRENT_SEASON = int(os.getenv("CURRENT_SEASON", "16"))
 GAME = "mk8dx"
@@ -26,7 +31,11 @@ bot = commands.Bot(
     intents=intents
 )
 
+
+# =========================
 # Lounge APIからプレイヤー情報を取得
+# =========================
+
 async def get_player(player_name: str):
     url = f"{LOUNGE_URL}/api/player/details"
 
@@ -55,7 +64,10 @@ async def get_player(player_name: str):
     return data
 
 
+# =========================
 # MMR推移グラフ
+# =========================
+
 def create_mmr_graph(player):
     changes = player.get("mmrChanges", [])
 
@@ -71,6 +83,7 @@ def create_mmr_graph(player):
         return None
 
     first = events[0]
+
     history = [
         first["newMmr"] - first.get("mmrDelta", 0)
     ]
@@ -90,36 +103,57 @@ def create_mmr_graph(player):
     ax.set_title(
         f"{player['name']} - Season {CURRENT_SEASON}"
     )
+
     ax.set_xlabel("Matches")
     ax.set_ylabel("MMR")
     ax.grid(True, alpha=0.3)
 
     image = io.BytesIO()
+
     fig.tight_layout()
     fig.savefig(image, format="png", dpi=150)
     plt.close(fig)
 
     image.seek(0)
+
     return image
 
 
-@bot.event
-async def setup_hook():
-    synced = await bot.tree.sync()
+# =========================
+# Bot起動・コマンド同期
+# =========================
 
-    print("同期完了！")
-    print("登録コマンド：")
-
-    for command in synced:
-        print(f"/{command.name}")
+_synced = False
 
 
 @bot.event
 async def on_ready():
+    global _synced
+
     print(f"ログイン成功: {bot.user}")
 
+    if not _synced:
+        try:
+            synced = await bot.tree.sync()
+            _synced = True
 
+            print("同期完了！")
+            print("登録コマンド：")
+
+            for command in synced:
+                print(f"/{command.name}")
+
+        except Exception as e:
+            print(
+                f"コマンド同期エラー: "
+                f"{type(e).__name__}: {e}"
+            )
+
+
+# =========================
 # /ping
+# =========================
+
 @bot.tree.command(
     name="ping",
     description="Botの動作確認"
@@ -130,7 +164,10 @@ async def ping(interaction: discord.Interaction):
     )
 
 
+# =========================
 # /mmr
+# =========================
+
 @bot.tree.command(
     name="mmr",
     description="プレイヤーのMMRを表示"
@@ -152,7 +189,10 @@ async def mmr(
 
         embed = discord.Embed(
             title=f"{data['name']} - MMR",
-            url=f"{LOUNGE_URL}/mk8dx/PlayerDetails/{data['playerId']}",
+            url=(
+                f"{LOUNGE_URL}/mk8dx/PlayerDetails/"
+                f"{data['playerId']}"
+            ),
             color=0x3498DB
         )
 
@@ -175,12 +215,16 @@ async def mmr(
 
     except Exception:
         logging.exception("/mmr error")
+
         await interaction.followup.send(
             "データ取得中にエラーが発生しました。"
         )
 
 
+# =========================
 # /stats
+# =========================
+
 @bot.tree.command(
     name="stats",
     description="プレイヤーの詳細Statsを表示"
@@ -217,19 +261,33 @@ async def stats(
         )
 
         losses = [
-            delta for delta in deltas if delta < 0
+            delta for delta in deltas
+            if delta < 0
         ]
 
         largest_loss = (
             min(losses) if losses else "N/A"
         )
 
-        win_loss = data.get("winLossLastTen", "N/A")
-        gain_loss = data.get("gainLossLastTen", "N/A")
+        win_loss = data.get(
+            "winLossLastTen",
+            "N/A"
+        )
+
+        gain_loss = data.get(
+            "gainLossLastTen",
+            "N/A"
+        )
 
         embed = discord.Embed(
-            title=f"{data['name']} - Season {CURRENT_SEASON} Stats",
-            url=f"{LOUNGE_URL}/mk8dx/PlayerDetails/{data['playerId']}",
+            title=(
+                f"{data['name']} - "
+                f"Season {CURRENT_SEASON} Stats"
+            ),
+            url=(
+                f"{LOUNGE_URL}/mk8dx/PlayerDetails/"
+                f"{data['playerId']}"
+            ),
             color=0x3498DB
         )
 
@@ -283,6 +341,7 @@ async def stats(
             value=largest_loss
         )
 
+        # MMR推移グラフ
         graph = create_mmr_graph(data)
 
         if graph:
@@ -299,17 +358,24 @@ async def stats(
                 embed=embed,
                 file=file
             )
+
         else:
-            await interaction.followup.send(embed=embed)
+            await interaction.followup.send(
+                embed=embed
+            )
 
     except Exception:
         logging.exception("/stats error")
+
         await interaction.followup.send(
             "Stats取得中にエラーが発生しました。"
         )
 
 
+# =========================
 # Bot起動
+# =========================
+
 token = os.getenv("DISCORD_TOKEN")
 
 if not token:
